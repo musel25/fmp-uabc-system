@@ -145,7 +145,7 @@ export function EventWizard({ onSubmit, initialData, returnHref = "/dashboard" }
 
   const form = useForm<EventWizardValues>({
     resolver: zodResolver(eventSchema),
-    mode: "onTouched",
+    mode: "onChange",
     shouldFocusError: false,
     defaultValues: {
       name: "",
