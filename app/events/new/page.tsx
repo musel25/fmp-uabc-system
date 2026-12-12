@@ -51,14 +51,13 @@ export default function NewEventPage() {
     <ProtectedRoute>
       <AppShell width="narrow">
         <PageHeader
-          eyebrow="Etapa 02 de la ruta del evento"
           title="Registrar evento"
-          description="Captura la actividad para enviarla a revisión con al menos cinco días hábiles de anticipación."
+          description="Completa los datos y revisa tu solicitud antes de enviarla a la coordinación."
           actions={
             <ProcessGuideDialog
               activePhaseId="registro"
               trigger={
-                <Button variant="outline">
+                <Button variant="outline" size="sm">
                   <HelpCircle className="mr-2 h-4 w-4" aria-hidden="true" />
                   Guía del proceso
                 </Button>

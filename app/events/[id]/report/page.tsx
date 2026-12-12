@@ -1,7 +1,8 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
+import { ArrowLeft, CalendarClock } from "lucide-react"
 import { ProtectedRoute } from "@/components/layout/protected-route"
 import { AppShell } from "@/components/layout/app-shell"
 import { Button } from "@/components/ui/button"
@@ -23,6 +24,21 @@ export default function ReportPage() {
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [attendanceError, setAttendanceError] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focusAfterChange = useRef(false)
+
+  useEffect(() => {
+    if (!focusAfterChange.current) return
+    focusAfterChange.current = false
+    const receipt = editing ? null : document.getElementById("report-receipt-title")
+    const target = receipt ?? heading.current
+    target?.focus()
+  }, [editing, report?.status])
+
+  const changeEditing = (next: boolean) => {
+    focusAfterChange.current = true
+    setEditing(next)
+  }
   useEffect(() => {
     let mounted = true
     void (async () => {
@@ -61,45 +77,53 @@ export default function ReportPage() {
     }
   }, [id])
   const deadline = event ? evidenceDeadline(event) : null
+  const awaitingSubmission = report?.status !== "submitted"
+  const deadlinePassed = Boolean(deadline && new Date() > deadline)
   return (
     <ProtectedRoute>
       <AppShell>
         <div className="mx-auto max-w-3xl space-y-6">
           <Link
-            className="no-print text-sm text-primary underline"
+            className="no-print inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
             href={`/events/${id}`}
           >
+            <ArrowLeft className="size-4" aria-hidden="true" />
             Volver al evento
           </Link>
           <header>
-            <h1 className="font-display text-3xl">Reporte final del evento</h1>
+            <h1 ref={heading} tabIndex={-1} className="scroll-mt-28 font-display text-3xl">
+              {editing ? "Corregir reporte final" : "Reporte final del evento"}
+            </h1>
             {event && (
               <>
-                <p className="mt-2 text-lg">
-                  {event.name.toLocaleUpperCase("es-MX")}
+                <p className="mt-2 break-words text-lg font-medium">
+                  {event.name}
                 </p>
-                <p className="mt-1 break-all text-xs text-muted-foreground">
-                  ID: {event.id}
-                </p>
-                {deadline && (
-                  <p className="mt-3 text-sm">
-                    Entrega hasta el {formatLongDate(deadline)}.{" "}
-                    {new Date() > deadline
-                      ? "Puedes enviarlo; quedará registrado fuera de plazo."
-                      : ""}
-                  </p>
+                {deadline && awaitingSubmission && event.status === "aprobado" && (
+                  <div className="mt-4 flex items-start gap-2.5 border-t pt-4 text-sm">
+                    <CalendarClock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div>
+                      <p className="font-medium">
+                        {deadlinePassed ? "Plazo vencido" : "Fecha límite de entrega"}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        {formatLongDate(deadline)}
+                        {deadlinePassed && " · Aún puedes enviar el reporte."}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </>
             )}
           </header>
-          {attendanceError && (
+          {attendanceError && owner && event?.status === "aprobado" && (awaitingSubmission || editing) && (
             <p role="status" className="rounded-md border p-3 text-sm">
-              No pudimos verificar la asistencia electrónica. Puedes guardar un
-              borrador o presentar el enlace de tu lista.
+              No pudimos verificar la asistencia electrónica. Para enviar el reporte,
+              presenta el enlace de tu lista.
             </p>
           )}
           {loading ? (
-            <p>Cargando reporte…</p>
+            <p role="status">Cargando reporte…</p>
           ) : error ? (
             <div role="alert" className="card-uabc p-5">
               <p>{error}</p>
@@ -116,7 +140,7 @@ export default function ReportPage() {
             <ReportReceipt
               event={event}
               report={report}
-              onEdit={owner ? () => setEditing(true) : undefined}
+              onEdit={owner ? () => changeEditing(true) : undefined}
             />
           ) : owner && event && attendance ? (
             <EventReportForm
@@ -124,9 +148,10 @@ export default function ReportPage() {
               event={event}
               report={report}
               attendance={attendance}
+              onCancelCorrection={editing ? () => changeEditing(false) : undefined}
               onSaved={(r) => {
                 setReport(r)
-                if (r.status === "submitted") setEditing(false)
+                if (r.status === "submitted") changeEditing(false)
               }}
             />
           ) : (

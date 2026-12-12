@@ -40,7 +40,7 @@ import {
   TriangleAlert,
   Video,
 } from "lucide-react"
-import { getAllEvents } from "@/lib/supabase-admin"
+import { getAllEventsComplete } from "@/lib/supabase-admin"
 import { semesterLabel, semesterOf, semesterRange } from "@/lib/semester"
 import type { Event, EventModality, EventProgram, EventType } from "@/lib/types"
 
@@ -107,8 +107,8 @@ export default function AdminAnalyticsPage() {
       try {
         setIsLoading(true)
         setError(null)
-        const result = await getAllEvents(1, 1000)
-        if (mounted) setEvents(result.events)
+        const result = await getAllEventsComplete()
+        if (mounted) setEvents(result)
       } catch (e) {
         console.error("Load analytics error", e)
         if (mounted) setError("No se pudieron cargar los datos de los eventos.")
@@ -334,7 +334,7 @@ export default function AdminAnalyticsPage() {
             />
 
             {isLoading ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-24">
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-24" role="status" aria-live="polite" aria-busy="true">
                 <Loader2
                   className="h-6 w-6 animate-spin text-primary"
                   aria-hidden="true"

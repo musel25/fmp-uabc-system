@@ -128,16 +128,27 @@ export default function EditEventPage() {
     <ProtectedRoute>
       <AppShell width="narrow">
         <PageHeader
-          eyebrow="Evento devuelto con cambios"
-          title="Editar evento"
-          description={
-            event.rejectionReason
-              ? `Motivo del rechazo: ${event.rejectionReason}`
-              : "Corrige la información y vuelve a enviarla a revisión."
-          }
+          title="Corregir evento"
+          description="Actualiza los datos y vuelve a enviar el evento a la coordinación."
         />
 
-        <EventWizard onSubmit={handleUpdateEvent} initialData={eventToWizardValues(event)} />
+        {(event.rejectionReason || event.adminComments) && (
+          <section className="mb-4 rounded-lg border border-[var(--state-pending-line)] bg-[var(--state-pending-bg)] px-4 py-3">
+            <h2 className="text-sm font-semibold text-[var(--state-pending)]">Cambios solicitados por la coordinación</h2>
+            {event.rejectionReason && (
+              <p className="mt-1 max-w-[70ch] whitespace-pre-wrap break-words text-sm text-foreground">{event.rejectionReason}</p>
+            )}
+            {event.adminComments && event.adminComments !== event.rejectionReason && (
+              <p className="mt-2 max-w-[70ch] whitespace-pre-wrap break-words text-sm text-foreground">{event.adminComments}</p>
+            )}
+          </section>
+        )}
+
+        <EventWizard
+          onSubmit={handleUpdateEvent}
+          initialData={eventToWizardValues(event)}
+          returnHref={`/events/${event.id}`}
+        />
       </AppShell>
     </ProtectedRoute>
   )

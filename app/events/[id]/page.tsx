@@ -11,23 +11,11 @@ import { EventChecklist } from "@/components/workflow/event-checklist"
 import { getEventProgress } from "@/lib/supabase-progress"
 import { AttendancePanel } from "@/components/events/attendance-panel"
 import { EventNextSteps } from "@/components/workflow/event-next-steps"
-import { ProcessRail } from "@/components/workflow/process-guide"
-import {
-  ArrowLeft,
-  Building2,
-  ExternalLink,
-  FileSpreadsheet,
-  Pencil,
-  Printer,
-  Upload,
-} from "lucide-react"
+import { ArrowLeft, Printer } from "lucide-react"
 import { getEventById } from "@/lib/supabase-database"
 import { getAuthUser } from "@/lib/supabase-auth"
 import { useToast } from "@/hooks/use-toast"
 import {
-  EVIDENCE_ACTION_LABEL,
-  WORKFLOW_LINKS,
-  evidenceDeadline,
   formatDateTime,
   formatLongDate,
   nextStepFor,
@@ -118,11 +106,6 @@ export default function EventDetailPage() {
     () => (event ? nextStepFor(event, new Date(), progress) : null),
     [event, progress],
   )
-  const deadline = useMemo(
-    () => (event ? evidenceDeadline(event) : null),
-    [event],
-  )
-
   if (isLoading) {
     return (
       <ProtectedRoute>
@@ -130,8 +113,8 @@ export default function EventDetailPage() {
           <div className="animate-pulse space-y-6">
             <div className="h-9 w-1/3 rounded bg-muted" />
             <div className="h-24 rounded bg-muted" />
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div className="h-72 rounded bg-muted lg:col-span-2" />
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="h-72 rounded bg-muted" />
               <div className="h-72 rounded bg-muted" />
             </div>
           </div>
@@ -142,7 +125,6 @@ export default function EventDetailPage() {
 
   if (!event) return null
 
-  const canEdit = event.status === "rechazado"
   const semester = semesterOf(event.startDate)
 
   return (
@@ -161,66 +143,66 @@ export default function EventDetailPage() {
           </p>
         </div>
 
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="no-print -ml-2 mb-4"
-        >
-          <Link href="/dashboard">
-            <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Mis eventos
-          </Link>
-        </Button>
+        <nav aria-label="Navegación del evento" className="no-print mb-5 flex flex-wrap items-center justify-between gap-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="-ml-2"
+          >
+            <Link href="/dashboard">
+              <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Mis eventos
+            </Link>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => window.print()}>
+            <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+            Imprimir ficha
+          </Button>
+        </nav>
 
-        <header className="mb-6 flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <StatusBadge status={event.status} />
-              {semester && (
-                <span className="font-data rounded-md border border-border bg-surface-2/70 px-2 py-0.5 text-[0.6875rem] text-muted-foreground">
-                  Ciclo {semester}
-                </span>
-              )}
-            </div>
-            <h1 className="font-display text-2xl font-semibold text-balance text-ink sm:text-3xl">
-              {event.name}
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Responsable: {event.responsible || "No especificado"}
-            </p>
-          </div>
-
-          <div className="no-print flex shrink-0 flex-wrap gap-2">
-            <Button variant="outline" onClick={() => window.print()}>
-              <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
-              Imprimir
-            </Button>
-            {canEdit && (
-              <Button asChild className="btn-primary">
-                <Link href={`/events/${event.id}/edit`}>
-                  <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Editar evento
-                </Link>
-              </Button>
+        <header className="mb-5">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <StatusBadge status={event.status} />
+            {semester && (
+              <span className="font-data rounded-md border border-border bg-surface-2/70 px-2 py-0.5 text-[0.6875rem] text-muted-foreground">
+                Ciclo {semester}
+              </span>
             )}
           </div>
+          <h1 className="font-display text-2xl font-semibold text-balance text-ink [overflow-wrap:anywhere] sm:text-3xl">
+            {event.name}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            Responsable: {event.responsible || "No especificado"}
+          </p>
         </header>
 
-        {next && <EventNextSteps event={event} step={next} className="mb-6" />}
+        {next && <EventNextSteps event={event} step={next} className="mb-7" />}
 
-        <div className="no-print mb-6">
-          <EventChecklist
-            event={event}
-            progress={progress}
-            canEdit={isOwner}
-            onChange={() => void refreshProgress()}
-          />
-        </div>
-        <ProcessRail activePhaseId={next?.phaseId} className="no-print mb-6" />
-
-        <div className="print-flow grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
+        <div className={`grid items-start gap-7 print:block ${event.status === "aprobado" ? "lg:grid-cols-2" : ""}`}>
+          {event.status === "aprobado" && (
+            <div className="min-w-0 space-y-6">
+              <AttendancePanel
+                key={event.id}
+                event={event}
+                onRefresh={() => void refreshProgress()}
+              />
+              <EventChecklist
+                key={event.id}
+                event={event}
+                progress={progress}
+                canEdit={isOwner}
+                onChange={refreshProgress}
+                onSaved={(preparation) =>
+                  setProgress((previous) =>
+                    previous.state === "loaded" ? { ...previous, preparation } : previous,
+                  )
+                }
+              />
+            </div>
+          )}
+          <div className="min-w-0 space-y-5">
             <section className="card-uabc p-5">
               <h2 className="font-display text-base font-semibold text-ink">
                 Datos del evento
@@ -273,7 +255,7 @@ export default function EventDetailPage() {
                   event.modality === "Mixta") &&
                   event.onlineInfo && (
                     <Field label="Acceso en línea">
-                      <span className="whitespace-pre-wrap">
+                      <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                         {event.onlineInfo}
                       </span>
                     </Field>
@@ -281,7 +263,6 @@ export default function EventDetailPage() {
               </dl>
             </section>
 
-            {/* Texto largo: aquí es donde la descripción necesitaba aire. */}
             <LongText
               title="Descripción del evento"
               body={event.programDetails}
@@ -309,35 +290,8 @@ export default function EventDetailPage() {
               />
             )}
 
-            {event.status === "rechazado" && event.rejectionReason && (
-              <section className="rounded-lg border border-[var(--state-rejected-line)] bg-[var(--state-rejected-bg)] p-5">
-                <h2 className="font-display text-base font-semibold text-[var(--state-rejected)]">
-                  Motivo del rechazo
-                </h2>
-                <p className="mt-2 whitespace-pre-wrap text-[0.9375rem] leading-7 text-pretty text-foreground">
-                  {event.rejectionReason}
-                </p>
-              </section>
-            )}
-
-            {event.adminComments && (
-              <section className="rounded-lg border border-[var(--state-info-line)] bg-[var(--state-info-bg)] p-5">
-                <h2 className="font-display text-base font-semibold text-[var(--state-info)]">
-                  Comentarios de la coordinación
-                </h2>
-                <p className="mt-2 whitespace-pre-wrap text-[0.9375rem] leading-7 text-pretty text-foreground">
-                  {event.adminComments}
-                </p>
-              </section>
-            )}
-          </div>
-
-          <aside className="space-y-6">
-            {event.status === "aprobado" && (
-              <AttendancePanel
-                event={event}
-                onRefresh={() => void refreshProgress()}
-              />
+            {event.status !== "rechazado" && event.adminComments && (
+              <LongText title="Comentarios de la coordinación" body={event.adminComments} empty="" />
             )}
 
             <section className="card-uabc p-5">
@@ -345,69 +299,48 @@ export default function EventDetailPage() {
                 Contacto
               </h2>
               <dl className="mt-3">
-                <Field label="Correo" compact>
-                  <span className="font-data text-xs break-all">
-                    {event.email || "—"}
-                  </span>
+                <Field label="Correo">
+                  <span className="[overflow-wrap:anywhere]">{event.email || "—"}</span>
                 </Field>
-                <Field label="Teléfono" compact>
+                <Field label="Teléfono">
                   <span className="font-data text-xs">
                     {event.phone || "—"}
                   </span>
                 </Field>
               </dl>
-            </section>
-
-            <section className="card-uabc p-5">
-              <h2 className="font-display text-base font-semibold text-ink">
+              <h2 className="mt-5 border-t border-border pt-4 font-display text-base font-semibold text-ink">
                 Registro
               </h2>
               <dl className="mt-3">
-                <Field label="Creado" compact>
+                <Field label="Creado">
                   <span className="font-data text-xs">
                     {formatLongDate(new Date(event.createdAt))}
                   </span>
                 </Field>
-                <Field label="Actualizado" compact>
+                <Field label="Actualizado">
                   <span className="font-data text-xs">
                     {formatLongDate(new Date(event.updatedAt))}
                   </span>
                 </Field>
                 {semester && (
-                  <Field label="Ciclo escolar" compact>
+                  <Field label="Ciclo escolar">
                     <span className="font-data text-xs">{semester}</span>
                   </Field>
                 )}
               </dl>
             </section>
-          </aside>
+          </div>
         </div>
       </AppShell>
     </ProtectedRoute>
   )
 }
 
-function Field({
-  label,
-  children,
-  compact = false,
-}: {
-  label: string
-  children: React.ReactNode
-  compact?: boolean
-}) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="field-row">
-      <dt
-        className={
-          compact
-            ? "shrink-0 text-sm font-medium text-muted-foreground sm:w-28"
-            : "field-label"
-        }
-      >
-        {label}
-      </dt>
-      <dd className="field-value">{children}</dd>
+      <dt className="field-label">{label}</dt>
+      <dd className="field-value [overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
 }
@@ -437,7 +370,7 @@ function LongText({
       )}
       <div className="mt-3 max-w-[68ch]">
         {text ? (
-          <p className="whitespace-pre-wrap text-[0.9375rem] leading-7 text-pretty text-foreground">
+          <p className="whitespace-pre-wrap break-words text-[0.9375rem] leading-7 text-pretty text-foreground [overflow-wrap:anywhere]">
             {text}
           </p>
         ) : (
@@ -445,32 +378,5 @@ function LongText({
         )}
       </div>
     </section>
-  )
-}
-
-function LinkButton({
-  href,
-  label,
-  icon,
-  primary = false,
-}: {
-  href: string
-  label: string
-  icon: React.ReactNode
-  primary?: boolean
-}) {
-  return (
-    <Button
-      variant={primary ? "default" : "outline"}
-      className={`h-auto w-full justify-start whitespace-normal py-2 text-left ${primary ? "btn-primary" : ""}`}
-      onClick={() => window.open(href, "_blank", "noopener,noreferrer")}
-    >
-      <span className="mr-2 shrink-0">{icon}</span>
-      <span className="flex-1 text-sm">{label}</span>
-      <ExternalLink
-        className="ml-2 h-3 w-3 shrink-0 opacity-70"
-        aria-hidden="true"
-      />
-    </Button>
   )
 }

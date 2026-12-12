@@ -1,4 +1,6 @@
 "use client"
+import { ArrowRight, CheckCircle2, Circle } from "lucide-react"
+import { ReportContents } from "./report-contents"
 import { ReportFieldError } from "./report-field-error"
 import { useEffect, useState, useRef } from "react"
 import { useRouter } from "next/navigation"
@@ -28,6 +30,7 @@ import {
   forgetReportEdit,
 } from "@/lib/report-recovery"
 import { saveEventReport } from "@/lib/supabase-reports"
+import { hasEventEnded } from "@/lib/workflow"
 import { ReportOrganizers } from "./report-organizers"
 import { ReportEvidence } from "./report-evidence"
 import type {
@@ -36,16 +39,36 @@ import type {
   ReportValues,
   AttendanceSummary,
 } from "@/lib/types"
+const reportSections = [
+  {
+    id: "asistencia",
+    label: "Asistencia y contacto",
+    fields: ["email", "teacherCount", "studentCount", "communityCount"],
+  },
+  {
+    id: "organizadores",
+    label: "Organizadores",
+    fields: ["teacherMode", "studentMode", "teachers", "students"],
+  },
+  {
+    id: "evidencias",
+    label: "Evidencias y reseña",
+    fields: ["attendanceListUrl", "photoUrls", "narrative"],
+  },
+]
+
 export function EventReportForm({
   event,
   report,
   attendance,
   onSaved,
+  onCancelCorrection,
 }: {
   event: Event
   report: EventReport | null
   attendance: AttendanceSummary
   onSaved: (r: EventReport) => void
+  onCancelCorrection?: () => void
 }) {
   const initial: ReportValues = report
     ? (Object.fromEntries(
@@ -61,14 +84,34 @@ export function EventReportForm({
   })
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [review, setReview] = useState(false),
+    [review, setReview] = useState<ReportValues | null>(null),
     [savedAt, setSavedAt] = useState(report?.updatedAt)
   const router = useRouter()
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
+  const [pendingExit, setPendingExit] = useState<{ href: string } | "correction" | null>(null)
+  const errorSummary = useRef<HTMLParagraphElement>(null)
+  const reviewHeading = useRef<HTMLHeadingElement>(null)
+  const reviewButton = useRef<HTMLButtonElement>(null)
   const leaving = useRef(false)
   const recoveryKey = event.userId + ":" + event.id
   const initialRef = useRef(initial)
   const [recovered, setRecovered] = useState(false)
+  const [now, setNow] = useState(() => new Date())
+  const eventHasEnded = hasEventEnded(event, now)
+  useEffect(() => {
+    const untilEnd = Date.parse(event.endDate) - Date.now()
+    if (eventHasEnded || !Number.isFinite(untilEnd)) return
+    const timer = window.setTimeout(
+      () => setNow(new Date()),
+      Math.min(Math.max(untilEnd, 0), 2_147_483_647),
+    )
+    return () => window.clearTimeout(timer)
+  }, [event.endDate, eventHasEnded, now])
+  useEffect(() => {
+    if (review) reviewHeading.current?.focus()
+  }, [review])
+  useEffect(() => {
+    if (error) errorSummary.current?.focus()
+  }, [error])
   useEffect(() => {
     const pending = recoverReportEdit(recoveryKey, report?.version ?? 0)
     if (
@@ -111,7 +154,7 @@ export function EventReportForm({
         return
       e.preventDefault()
       e.stopPropagation()
-      setPendingHref(url.href)
+      setPendingExit({ href: url.href })
     }
     window.addEventListener("beforeunload", guard)
     document.addEventListener("click", click, true)
@@ -126,7 +169,12 @@ export function EventReportForm({
       mode === "draft" ? reportDraftSchema : reportSubmissionSchema
     ).safeParse(form.getValues())
     if (!parsed.success) {
-      setError(parsed.error.issues.map((i) => i.message).join(". "))
+      setReview(null)
+      setError(
+        mode === "draft"
+          ? "Corrige los campos marcados para guardar el borrador."
+          : "Corrige los campos marcados para revisar el reporte.",
+      )
       for (const issue of parsed.error.issues)
         form.setError(issue.path.join(".") as keyof ReportValues, {
           message: issue.message,
@@ -142,11 +190,12 @@ export function EventReportForm({
         message:
           "Agrega el enlace de la lista mientras la asistencia no esté verificada.",
       })
+      setReview(null)
       setError("Falta el enlace de la lista de asistencia.")
       return
     }
     if (mode === "submit" && !review) {
-      setReview(true)
+      setReview(parsed.data)
       setError("")
       return
     }
@@ -162,7 +211,7 @@ export function EventReportForm({
       form.reset(parsed.data)
       forgetReportEdit(recoveryKey)
       setSavedAt(saved.updatedAt)
-      setReview(false)
+      setReview(null)
       onSaved(saved)
     } catch (e) {
       setError(
@@ -186,25 +235,30 @@ export function EventReportForm({
   )
   if (!canWaiveAttendanceList(attendance) && !values.attendanceListUrl.trim())
     missing.add("attendanceListUrl")
-  const sections = [
-    ["email", "teacherCount", "studentCount", "communityCount"],
-    ["teacherMode", "studentMode", "teachers", "students"],
-    ["attendanceListUrl", "photoUrls", "narrative"],
-  ]
-  const completed = sections.filter((fields) =>
-    fields.every((field) => !missing.has(field)),
-  ).length
+  const sections = reportSections.map((section) => ({
+    ...section,
+    complete: section.fields.every((field) => !missing.has(field)),
+  }))
+  const completed = sections.filter((section) => section.complete).length
+  const isCorrection = report?.status === "submitted"
+  const attendanceDiffers =
+    attendance.state === "fresh" &&
+    values.teacherCount !== null &&
+    values.studentCount !== null &&
+    values.communityCount !== null &&
+    attendance.responseCount !== total
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit("submit")
+        if (eventHasEnded && !busy && !review) void submit("submit")
       }}
     >
       <AlertDialog
-        open={pendingHref !== null}
+        open={pendingExit !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingHref(null)
+          if (!open) setPendingExit(null)
         }}
       >
         <AlertDialogContent>
@@ -219,10 +273,14 @@ export function EventReportForm({
             <AlertDialogCancel>Seguir editando</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (!pendingHref) return
-                const destination = new URL(pendingHref)
+                if (!pendingExit) return
                 leaving.current = true
                 forgetReportEdit(recoveryKey)
+                if (pendingExit === "correction") {
+                  onCancelCorrection?.()
+                  return
+                }
+                const destination = new URL(pendingExit.href)
                 if (destination.origin === location.origin)
                   router.push(
                     destination.pathname +
@@ -237,147 +295,200 @@ export function EventReportForm({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <fieldset disabled={busy} className="space-y-6 min-w-0">
-        <p className="text-sm text-muted-foreground" role="status">
-          {completed} de 3 secciones completas · Revisa y envía al terminar.
-        </p>
-        {recovered && (
-          <p role="status" className="rounded-lg border p-3 text-sm">
-            Recuperamos los cambios sin guardar de esta pestaña. Revisa y guarda
-            el reporte.
-          </p>
-        )}
-        <section className="card-uabc space-y-4 p-5">
-          <h2 className="font-display text-xl">1. Asistencia al evento</h2>
-          <p className="text-sm text-muted-foreground">
-            Cuenta a cada persona en una sola categoría. Escribe cero cuando no
-            hubo asistentes de ese grupo.
-          </p>
-          <label className="block text-sm font-medium">
-            Correo de contacto *
-            <Input type="email" {...form.register("email")} />
-            <ReportFieldError form={form} name="email" />
-          </label>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {(
-              [
-                ["teacherCount", "Docentes"],
-                ["studentCount", "Alumnos"],
-                ["communityCount", "Comunidad general"],
-              ] as const
-            ).map(([key, label]) => (
-              <label className="block text-sm font-medium" key={key}>
-                {label} *
-                <Input
-                  type="number"
-                  min={0}
-                  max={1000000}
-                  step={1}
-                  value={values[key] ?? ""}
-                  onChange={(e) =>
-                    form.setValue(
-                      key,
-                      e.target.value === "" ? null : Number(e.target.value),
-                      { shouldDirty: true },
-                    )
-                  }
-                />
-                {form.formState.errors[key] && (
-                  <span className="text-xs text-destructive">
-                    {form.formState.errors[key]?.message}
-                  </span>
-                )}
-              </label>
-            ))}
-          </div>
-          <p>
-            Total:{" "}
-            <strong>
-              {(values.teacherCount ?? 0) +
-                (values.studentCount ?? 0) +
-                (values.communityCount ?? 0)}
-            </strong>
-          </p>
-        </section>
-        {values.teacherCount === 0 &&
-          values.studentCount === 0 &&
-          values.communityCount === 0 && (
-            <p className="text-sm">
-              Registraste cero asistentes. Si el evento sí tuvo participación,
-              revisa las cantidades antes de enviar.
-            </p>
-          )}
-        {attendance.state === "fresh" && attendance.responseCount !== total && (
-          <p className="text-sm">
-            El total declarado ({total}) difiere de las{" "}
-            {attendance.responseCount} respuestas electrónicas. Comprueba las
-            cantidades; las respuestas pueden incluir duplicados o asistencia
-            parcial.
-          </p>
-        )}
-        <ReportOrganizers form={form} />
-        <ReportEvidence form={form} attendance={attendance} />
-        {review && (
-          <section className="rounded-lg border border-primary bg-surface-2 p-5">
-            <h2 className="font-display text-lg">Revisa antes de enviar</h2>
-            <p className="mt-2 text-sm">
-              {event.name} ·{" "}
-              {(values.teacherCount ?? 0) +
-                (values.studentCount ?? 0) +
-                (values.communityCount ?? 0)}{" "}
-              asistentes · {values.teachers.length + values.students.length}{" "}
-              organizadores. Comprueba los nombres para constancias y los
-              enlaces de evidencia.
-            </p>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setReview(false)}
-            >
-              Volver a revisar campos
-            </Button>
-          </section>
-        )}
-        {error && (
+      <fieldset disabled={busy} className="min-w-0">
+        {error && !review && (
           <p
+            ref={errorSummary}
+            tabIndex={-1}
             role="alert"
-            className="rounded-lg border border-destructive p-4 text-sm text-destructive"
+            className="mb-4 rounded-lg border border-destructive p-4 text-sm text-destructive"
           >
             {error}
           </p>
         )}
-        <div className="no-print flex flex-wrap items-center gap-3">
-          {report?.status !== "submitted" && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void submit("draft")}
-            >
-              Guardar borrador
-            </Button>
+        <div hidden={Boolean(review)} className="space-y-5">
+          <nav aria-label="Secciones del reporte" className="rounded-xl border bg-surface-2 px-4 py-3 sm:px-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 className="font-semibold">
+                {isCorrection ? "Corrección del reporte" : "Preparar el reporte"}
+              </h2>
+              <p className="text-sm text-muted-foreground" role="status">
+                {completed} de {sections.length} secciones completas
+              </p>
+            </div>
+            <ul className="mt-2 grid gap-x-4 sm:grid-cols-3">
+              {sections.map(({ id, label, complete }) => {
+                const StatusIcon = complete ? CheckCircle2 : Circle
+                return (
+                  <li key={id}>
+                    <a
+                      className="flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium underline-offset-4 hover:underline"
+                      href={`#${id}`}
+                    >
+                      <StatusIcon
+                        className={complete ? "size-4 shrink-0 text-primary" : "size-4 shrink-0 text-muted-foreground"}
+                        aria-hidden="true"
+                      />
+                      {label}
+                      <span className="sr-only">{complete ? ", completa" : ", pendiente"}</span>
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+          {recovered && (
+            <p role="status" className="rounded-lg border p-3 text-sm">
+              Recuperamos los cambios sin guardar de esta pestaña. Revisa y guarda
+              el reporte.
+            </p>
           )}
-          <Button
-            type="submit"
-            disabled={busy || new Date(event.endDate) > new Date()}
-          >
-            {busy
-              ? "Guardando…"
-              : review
-                ? "Confirmar y enviar"
-                : report?.status === "submitted"
-                  ? "Guardar correcciones"
-                  : "Revisar y enviar reporte"}
-          </Button>
+          <section className="card-uabc space-y-4 p-4 sm:p-5" aria-labelledby="asistencia">
+            <h2 id="asistencia" tabIndex={-1} className="scroll-mt-28 font-display text-xl">
+              Asistencia y contacto
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Cuenta a cada persona en una sola categoría. Escribe cero cuando no
+              hubo asistentes de ese grupo.
+            </p>
+            <label className="block text-sm font-medium">
+              Correo de contacto *
+              <Input type="email" {...form.register("email")} />
+              <ReportFieldError form={form} name="email" />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {(
+                [
+                  ["teacherCount", "Docentes"],
+                  ["studentCount", "Alumnos"],
+                  ["communityCount", "Comunidad general"],
+                ] as const
+              ).map(([key, label]) => (
+                <label className="block text-sm font-medium" key={key}>
+                  {label} *
+                  <Input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    step={1}
+                    value={values[key] ?? ""}
+                    onChange={(e) =>
+                      form.setValue(
+                        key,
+                        e.target.value === "" ? null : Number(e.target.value),
+                        { shouldDirty: true },
+                      )
+                    }
+                  />
+                  {form.formState.errors[key] && (
+                    <span className="text-xs text-destructive">
+                      {form.formState.errors[key]?.message}
+                    </span>
+                  )}
+                </label>
+              ))}
+            </div>
+            <p className="border-t pt-3 text-sm">
+              Total registrado <strong className="ml-1 tabular-nums">{total}</strong>
+            </p>
+            {values.teacherCount === 0 &&
+              values.studentCount === 0 &&
+              values.communityCount === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Registraste cero asistentes. Si el evento sí tuvo participación,
+                  revisa las cantidades antes de enviar.
+                </p>
+              )}
+            {attendanceDiffers && (
+              <p className="text-sm text-muted-foreground">
+                Hay {attendance.responseCount} respuestas electrónicas. Comprueba las
+                cantidades, ya que puede haber respuestas duplicadas o registros parciales.
+              </p>
+            )}
+          </section>
+          <ReportOrganizers form={form} />
+          <ReportEvidence form={form} attendance={attendance} />
+          <div className="no-print flex flex-col gap-3 rounded-xl border bg-surface-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-sm" aria-live="polite">
+              <p className="font-medium">
+                {dirty ? "Cambios sin guardar" : savedAt ? "Cambios guardados" : "Reporte en preparación"}
+              </p>
+              {!eventHasEnded ? (
+                <p className="mt-1 text-muted-foreground">El envío se habilita cuando termine el evento.</p>
+              ) : savedAt ? (
+                <p className="mt-1 text-muted-foreground">
+                  Último guardado {new Date(savedAt).toLocaleString("es-MX", { timeZone: "America/Tijuana" })}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {onCancelCorrection && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (dirty) setPendingExit("correction")
+                    else onCancelCorrection()
+                  }}
+                >
+                  Cancelar corrección
+                </Button>
+              )}
+              {!isCorrection && (
+                <Button type="button" variant="outline" onClick={() => void submit("draft")}>
+                  {busy ? "Guardando…" : "Guardar borrador"}
+                </Button>
+              )}
+              <Button ref={reviewButton} type="submit" disabled={!eventHasEnded}>
+                {isCorrection ? "Revisar correcciones" : "Revisar y enviar"}
+                <ArrowRight aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
         </div>
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {new Date(event.endDate) > new Date()
-            ? "Puedes guardar un borrador. El envío se habilita cuando termine el evento."
-            : savedAt
-              ? `Guardado: ${new Date(savedAt).toLocaleString("es-MX", { timeZone: "America/Tijuana" })}`
-              : "Tus cambios se guardan al pulsar Guardar borrador o enviar."}
-          {dirty ? " · Cambios sin guardar" : ""}
-        </p>
+        {review && (
+          <section className="card-uabc p-4 sm:p-6" aria-labelledby="report-review-title">
+            <header className="border-b pb-4">
+              <h2 id="report-review-title" ref={reviewHeading} tabIndex={-1} className="font-display text-2xl">
+                {isCorrection ? "Revisa las correcciones" : "Revisa antes de enviar"}
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Comprueba las cantidades, los nombres para las constancias y los enlaces de evidencia.
+              </p>
+            </header>
+            <ReportContents values={review} electronicResponses={attendance.responseCount} />
+            {error && (
+              <p
+                ref={errorSummary}
+                tabIndex={-1}
+                role="alert"
+                className="mb-4 rounded-lg border border-destructive p-4 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+            <div className="no-print flex flex-wrap gap-2 border-t pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setReview(null)
+                  setError("")
+                  requestAnimationFrame(() => reviewButton.current?.focus())
+                }}
+              >
+                Volver a editar
+              </Button>
+              <Button
+                type="button"
+                disabled={!eventHasEnded}
+                onClick={() => void submit("submit")}
+              >
+                {busy ? "Enviando…" : isCorrection ? "Enviar correcciones" : "Confirmar y enviar"}
+              </Button>
+            </div>
+          </section>
+        )}
       </fieldset>
     </form>
   )

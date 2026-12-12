@@ -1,384 +1,281 @@
 "use client"
 
-import type React from "react"
-
-import { useState, useEffect, Suspense } from "react"
+import { Suspense, useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { Eye, EyeOff, MailCheck } from "lucide-react"
+import { Footer } from "@/components/layout/footer"
+import { Header } from "@/components/layout/header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Logo } from "@/components/ui/logo"
-import { useToast } from "@/hooks/use-toast"
-import { signIn, signUp, getAuthUser } from "@/lib/supabase-auth"
-import { Footer } from "@/components/layout/footer"
-import { InstitutionalIdentity } from "@/components/layout/header"
-import { Eye, EyeOff } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { getAuthUser, signIn, signUp } from "@/lib/supabase-auth"
 
-/** Supabase devuelve el error con formas distintas según el fallo. */
-function messageFrom(error: unknown): string {
-  if (!error) return ""
-  if (typeof error === "string") return error
-  if (typeof error === "object" && "message" in error) {
-    return String((error as { message?: unknown }).message ?? "")
+function authErrorMessage(error: unknown, isSignUp: boolean) {
+  const code = typeof error === "object" && error && "code" in error ? error.code : ""
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : ""
+  const details = `${code ?? ""} ${message}`.toLowerCase()
+
+  if (/invalid_credentials|invalid login credentials|user_not_found/.test(details)) {
+    return "El correo o la contraseña son incorrectos. Verifica tus datos e inténtalo de nuevo."
   }
-  return String(error)
+  if (/email_not_confirmed|email not confirmed/.test(details)) {
+    return "Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada y el correo no deseado."
+  }
+  if (/already_registered|user_already_exists|already registered/.test(details)) {
+    return "Ya hay una cuenta con ese correo. Usa la pestaña Iniciar sesión para acceder."
+  }
+  if (/weak_password|password_too_short|password should be at least/.test(details)) {
+    return "Elige una contraseña de al menos seis caracteres que sea difícil de adivinar."
+  }
+  if (/email_address_invalid|invalid_email|invalid email/.test(details)) {
+    return "Verifica que el correo electrónico esté escrito correctamente."
+  }
+  if (/rate.limit|too many requests/.test(details)) {
+    return "Se alcanzó el límite de intentos. Espera unos minutos y vuelve a intentarlo."
+  }
+  if (/failed to fetch|network|timeout/.test(details)) {
+    return "Verifica tu conexión a internet e inténtalo de nuevo."
+  }
+  return isSignUp
+    ? "No pudimos crear tu cuenta. Inténtalo de nuevo en unos minutos."
+    : "No pudimos iniciar sesión. Inténtalo de nuevo en unos minutos."
 }
 
-function LoginForm() {
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
+function AuthForm({
+  isSignUp,
+  email,
+  onEmailChange,
+  isLoading,
+  onLoadingChange,
+  onBackToSignIn,
+}: {
+  isSignUp: boolean
+  email: string
+  onEmailChange: (email: string) => void
+  isLoading: boolean
+  onLoadingChange: (loading: boolean) => void
+  onBackToSignIn: () => void
+}) {
   const [name, setName] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSignUp, setIsSignUp] = useState(false)
-  const [showConfirmation, setShowConfirmation] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+  const [registrationEmail, setRegistrationEmail] = useState("")
+  const [error, setError] = useState("")
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const { toast } = useToast()
+  const id = isSignUp ? "register" : "sign-in"
 
-  // Check for error messages in URL parameters
-  useEffect(() => {
-    const error = searchParams.get('error')
-    if (error) {
-      toast({
-        title: "Error de autenticación",
-        description: error,
-        variant: "destructive",
-      })
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError("")
+
+    if (isSignUp && !name.trim()) {
+      setError("Escribe tu nombre completo.")
+      return
     }
-  }, [searchParams, toast])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setError(null)
-
+    onLoadingChange(true)
     try {
       if (isSignUp) {
-        // Sign up new user
-        if (!name.trim()) {
-          toast({
-            title: "Error",
-            description: "Por favor, ingresa tu nombre completo",
-            variant: "destructive",
-          })
-          setIsLoading(false)
-          return
-        }
-
-        const { user, error } = await signUp(email, password, name)
-        
-        if (error) {
-          let errorTitle = "Error de registro"
-          let errorDescription = "Error al crear la cuenta"
-          
-          // Handle specific signup error types - check both message and error string
-          const errorMessage = messageFrom(error)
-          
-          if (errorMessage.includes("User already registered") || errorMessage.includes("already_registered")) {
-            errorTitle = "Email ya registrado"
-            errorDescription = "Ya existe una cuenta con este email. ¿Quieres iniciar sesión?"
-          } else if (errorMessage.includes("Password should be at least") || errorMessage.includes("password_too_short")) {
-            errorTitle = "Contraseña muy corta"
-            errorDescription = "La contraseña debe tener al menos 6 caracteres."
-          } else if (errorMessage.includes("Invalid email") || errorMessage.includes("invalid_email")) {
-            errorTitle = "Email inválido"
-            errorDescription = "El formato del email no es válido."
-          } else if (errorMessage.includes("Password") || errorMessage.includes("password")) {
-            errorTitle = "Error de contraseña"
-            errorDescription = "La contraseña no cumple con los requisitos de seguridad."
-          } else if (errorMessage) {
-            // Use the original error message for other cases
-            errorDescription = errorMessage
-          }
-          
-          toast({
-            title: errorTitle,
-            description: errorDescription,
-            variant: "destructive",
-          })
-          setIsLoading(false)
-          return
-        }
-
-        toast({
-          title: "Cuenta creada exitosamente",
-          description: "Se ha enviado un email de confirmación a tu correo. Debes confirmar tu email antes de poder iniciar sesión.",
-        })
-
-        // Show confirmation message
-        setShowConfirmation(true)
-        
-        // Switch to login mode after a delay to allow user to see the message
-        setTimeout(() => {
-          setIsSignUp(false)
-          setShowConfirmation(false)
-          setName("")
-        }, 5000) // 5 second delay
-      } else {
-        // Sign in existing user
-        const { user, error } = await signIn(email, password)
-        
-        if (error) {
-          let errorTitle = "Error de autenticación"
-          let errorDescription = "Email o contraseña incorrectos"
-          
-          // Handle specific error types - check both message and error string
-          const errorMessage = messageFrom(error)
-          
-          // Normalize the error message to lowercase for easier matching
-          const normalizedError = errorMessage.toLowerCase()
-          
-          if (normalizedError.includes("invalid login credentials") || normalizedError.includes("invalid_credentials")) {
-            errorTitle = "Credenciales incorrectas"
-            errorDescription = "El email o la contraseña son incorrectos. Verifica tus datos."
-          } else if (normalizedError.includes("email not confirmed") || normalizedError.includes("email_not_confirmed")) {
-            errorTitle = "Email no confirmado"
-            errorDescription = "Debes confirmar tu email antes de iniciar sesión. Revisa tu bandeja de entrada."
-          } else if (normalizedError.includes("user not found") || normalizedError.includes("user_not_found")) {
-            errorTitle = "Usuario no encontrado"
-            errorDescription = "No existe una cuenta con este email. ¿Necesitas crear una cuenta?"
-          } else if (normalizedError.includes("too many requests") || normalizedError.includes("rate limit")) {
-            errorTitle = "Demasiados intentos"
-            errorDescription = "Has hecho demasiados intentos de inicio de sesión. Espera unos minutos e intenta de nuevo."
-          } else if (normalizedError.includes("invalid email") || normalizedError.includes("invalid_email")) {
-            errorTitle = "Email inválido"
-            errorDescription = "El formato del email no es válido."
-          } else if (normalizedError.includes("password")) {
-            errorTitle = "Error de contraseña"
-            errorDescription = "La contraseña es incorrecta. Inténtalo de nuevo."
-          } else if (errorMessage && errorMessage !== '[object Object]') {
-            // Use the original error message for other cases (avoid showing [object Object])
-            errorDescription = `Error de autenticación: ${errorMessage}`
-          }
-          
-          toast({
-            title: errorTitle,
-            description: errorDescription,
-            variant: "destructive",
-          })
-          setIsLoading(false)
-          return
-        }
-
-        // Check if login was actually successful
-        if (!user) {
-          toast({
-            title: "Error de autenticación",
-            description: "No se pudo iniciar sesión. Verifica tus credenciales.",
-            variant: "destructive",
-          })
-          setIsLoading(false)
-          return
-        }
-
-        // Get complete user profile
-        const authUser = await getAuthUser()
-        
-        if (!authUser) {
-          toast({
-            title: "Error",
-            description: "No se pudo cargar el perfil de usuario",
-            variant: "destructive",
-          })
-          setIsLoading(false)
-          return
-        }
-
-        toast({
-          title: "Inicio de sesión exitoso",
-          description: `Bienvenido, ${authUser.name}`,
-        })
-
-        // Redirect based on role
-        if (authUser.role === "admin") {
-          router.push("/admin/review")
-        } else {
-          router.push("/dashboard")
-        }
+        const { error } = await signUp(email.trim(), password, name.trim())
+        if (error) throw error
+        setRegistrationEmail(email.trim())
+        setPassword("")
+        setShowPassword(false)
+        return
       }
+
+      const { user } = await signIn(email.trim(), password)
+      if (!user) {
+        setError("No pudimos iniciar sesión. Inténtalo de nuevo.")
+        return
+      }
+
+      const profile = await getAuthUser()
+      if (!profile) {
+        setError("No pudimos cargar tu perfil. Intenta iniciar sesión de nuevo.")
+        return
+      }
+
+      router.push(profile.role === "admin" ? "/admin/review" : "/dashboard")
     } catch (error) {
-      const errorMessage = (error as Error).message || "Ocurrió un error inesperado"
-      setError(errorMessage)
+      setError(authErrorMessage(error, isSignUp))
     } finally {
-      setIsLoading(false)
+      onLoadingChange(false)
     }
+  }
+
+  if (registrationEmail) {
+    return (
+      <div className="space-y-5">
+        <div role="status" className="rounded-lg border border-[var(--green-200)] bg-[var(--green-50)] p-5 text-[var(--uabc-green-deep)]">
+          <MailCheck className="mb-3 size-6" aria-hidden="true" />
+          <h2 className="font-display text-2xl font-semibold">Revisa tu correo</h2>
+          <p className="mt-2 text-sm leading-relaxed">
+            Busca el mensaje de confirmación en <strong className="break-all">{registrationEmail}</strong> y abre el
+            enlace para activar tu cuenta. Revisa también el correo no deseado.
+          </p>
+        </div>
+        <Button onClick={onBackToSignIn} className="btn-primary min-h-11 w-full">
+          Ir a iniciar sesión
+        </Button>
+      </div>
+    )
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{
-      background: 'linear-gradient(160deg, #024731 0%, #00723F 55%, #056037 100%)'
-    }}>
-      <div className="flex-1 flex flex-col justify-center p-4">
-        <div className="w-full space-y-12">
-          <InstitutionalIdentity className="px-4" asHeading />
-          <div className="max-w-md mx-auto">
-          <Card className="w-full card-uabc border-0 bg-white shadow-2xl">
-        <CardHeader className="space-y-4 text-center">
-          <Logo className="justify-center" tone="onLight" />
-          <div>
-            <CardTitle className="font-display text-2xl font-semibold text-ink">
-              {isSignUp ? "Crear cuenta" : "Iniciar sesión"}
-            </CardTitle>
-            <CardDescription>Registro de eventos y constancias</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {showConfirmation && (
-            <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <svg className="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <div className="ml-3">
-                  <h3 className="text-sm font-medium text-green-800">¡Cuenta creada exitosamente!</h3>
-                  <p className="mt-1 text-sm text-green-700">
-                    Se ha enviado un email de confirmación a <strong>{email}</strong>. 
-                    Debes confirmar tu email antes de poder iniciar sesión.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-center">
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          )}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isSignUp && (
-              <div className="space-y-2">
-                <Label htmlFor="name">Nombre completo</Label>
-                <Input
-                  id="name"
-                  type="text"
-                  placeholder="Tu nombre completo"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="w-full"
-                />
-              </div>
-            )}
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
+          {isSignUp ? "Crea tu cuenta" : "Inicia sesión"}
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {isSignUp ? "Te enviaremos un enlace para confirmar tu correo." : "Usa el correo con el que creaste tu cuenta."}
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+      <form method="post" onSubmit={handleSubmit} aria-busy={isLoading}>
+        <fieldset disabled={isLoading} className="min-w-0 space-y-4">
+          {isSignUp && (
             <div className="space-y-2">
-              <Label htmlFor="email">Correo electrónico</Label>
+              <Label htmlFor="register-name">Nombre completo</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="tu.email@uabc.edu.mx"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="register-name"
+                name="name"
+                autoComplete="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 required
-                className="w-full"
+                className="h-11"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Contraseña</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={6}
-                  className="w-full pr-10"
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-              {isSignUp && (
-                <p className="text-xs text-muted-foreground">Mínimo 6 caracteres</p>
-              )}
-            </div>
-            <Button type="submit" className="w-full btn-primary" disabled={isLoading}>
-              {isLoading 
-                ? (isSignUp ? "Creando cuenta..." : "Iniciando sesión...") 
-                : (isSignUp ? "Crear Cuenta" : "Ingresar")
-              }
-            </Button>
-            
-            <div className="text-center space-y-2">
-              <button
+          )}
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-email`}>Correo electrónico</Label>
+            <Input
+              id={`${id}-email`}
+              name="email"
+              type="email"
+              autoComplete={isSignUp ? "email" : "username"}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={email}
+              onChange={(event) => onEmailChange(event.target.value)}
+              required
+              className="h-11"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-password`}>Contraseña</Label>
+            <div className="relative">
+              <Input
+                id={`${id}-password`}
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                minLength={isSignUp ? 6 : undefined}
+                aria-describedby={isSignUp ? "register-password-hint" : undefined}
+                className="h-11 pr-12"
+              />
+              <Button
                 type="button"
-                className="text-sm text-primary hover:text-primary/80 transition-colors font-medium"
-                onClick={() => {
-                  setIsSignUp(!isSignUp)
-                  setShowConfirmation(false)
-                  setName("")
-                  setEmail("")
-                  setPassword("")
-                }}
+                variant="ghost"
+                size="icon"
+                className="absolute inset-y-0 right-0 size-11 text-muted-foreground"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                onClick={() => setShowPassword(!showPassword)}
               >
-                {isSignUp ? "¿Ya tienes cuenta? Iniciar sesión" : "¿No tienes cuenta? Crear cuenta"}
-              </button>
-              
-              {!isSignUp && (
-                <div>
-                  <button
-                    type="button"
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
-                    onClick={() => router.push("/forgot-password")}
-                  >
-                    ¿Olvidaste tu contraseña?
-                  </button>
-                </div>
-              )}
+                {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
             </div>
-          </form>
-        </CardContent>
-        </Card>
-        </div>
-        </div>
-      </div>
-      <Footer />
+            {isSignUp && (
+              <p id="register-password-hint" className="text-sm text-muted-foreground">Usa al menos seis caracteres.</p>
+            )}
+          </div>
+          <Button type="submit" className="btn-primary min-h-11 w-full">
+            {isLoading ? (isSignUp ? "Creando cuenta…" : "Iniciando sesión…") : (isSignUp ? "Crear cuenta" : "Iniciar sesión")}
+          </Button>
+        </fieldset>
+      </form>
+      {!isSignUp && (
+        <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">
+          ¿Olvidaste tu contraseña?
+        </Link>
+      )}
     </div>
   )
 }
 
-export default function LoginPage() {
+function ConfirmationLinkError() {
+  const params = useSearchParams()
+  if (!params.get("error") && !params.get("error_code")) return null
+
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex flex-col" style={{
-        background: 'linear-gradient(135deg, #006341 0%, #007850 50%, #008a60 100%)'
-      }}>
-        <div className="flex-1 flex flex-col justify-center p-4">
-          <div className="w-full space-y-12">
-            <InstitutionalIdentity className="px-4" asHeading />
-            <div className="max-w-md mx-auto">
-              <Card className="w-full card-uabc border-0 bg-white shadow-2xl">
-                <CardHeader className="text-center space-y-4">
-                  <Logo className="justify-center" tone="onLight" />
-                  <div>
-                    <CardTitle className="font-display text-2xl font-semibold text-ink">
-                      Cargando…
-                    </CardTitle>
-                    <CardDescription className="text-muted-foreground">Sistema de Registro y Constancias</CardDescription>
-                  </div>
-                </CardHeader>
-              </Card>
-            </div>
+    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      No pudimos validar el enlace. Abre el enlace más reciente de tu correo.
+    </p>
+  )
+}
+
+export default function LoginPage() {
+  const [view, setView] = useState("sign-in")
+  const [email, setEmail] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const signInTab = useRef<HTMLButtonElement>(null)
+  const formProps = {
+    email,
+    onEmailChange: setEmail,
+    isLoading,
+    onLoadingChange: setIsLoading,
+    onBackToSignIn: () => {
+      setView("sign-in")
+      signInTab.current?.focus()
+    },
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background">
+      <Header />
+      <main className="flex flex-1 items-center px-4 py-6 sm:px-6 sm:py-10 lg:py-14">
+        <div className="mx-auto grid w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:max-w-5xl lg:grid-cols-[5fr_6fr]">
+          <div className="flex flex-col justify-center border-b-4 border-[var(--uabc-ocre)] bg-[var(--uabc-green-deep)] px-5 py-6 text-white sm:px-8 lg:border-r-4 lg:border-b-0 lg:px-12 lg:py-12">
+            <h1 className="max-w-sm text-balance font-display text-3xl leading-tight font-semibold sm:text-4xl lg:text-5xl">
+              Registro de eventos y constancias
+            </h1>
+          </div>
+
+          <div className="px-5 py-6 sm:p-8 lg:px-12 lg:py-10">
+            <Tabs value={view} onValueChange={setView} activationMode="manual" className="space-y-6">
+              <TabsList aria-label="Acceso al sistema" className="grid h-auto w-full grid-cols-2">
+                <TabsTrigger ref={signInTab} value="sign-in" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
+                  Iniciar sesión
+                </TabsTrigger>
+                <TabsTrigger value="register" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
+                  Crear cuenta
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="sign-in" className="space-y-5">
+                <Suspense fallback={null}>
+                  <ConfirmationLinkError />
+                </Suspense>
+                <AuthForm {...formProps} isSignUp={false} />
+              </TabsContent>
+              <TabsContent value="register">
+                <AuthForm {...formProps} isSignUp />
+              </TabsContent>
+            </Tabs>
           </div>
         </div>
-        <Footer />
-      </div>
-    }>
-      <LoginForm />
-    </Suspense>
+      </main>
+      <Footer />
+    </div>
   )
 }

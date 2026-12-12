@@ -79,7 +79,7 @@ export const WORKFLOW_PHASES: WorkflowPhase[] = [
     title: "Registro del evento",
     when: `Al menos ${MIN_LEAD_BUSINESS_DAYS} días hábiles antes`,
     summary:
-      "Captura el evento en la plataforma. El sistema no acepta fechas con menos de cinco días hábiles de anticipación.",
+      `Captura el evento en la plataforma con al menos ${MIN_LEAD_BUSINESS_DAYS} días hábiles de anticipación.`,
     tasks: [
       {
         text: `Descripción del evento: horarios, temas y ponentes (máx. ${MAX_WORDS_LONG_FIELD} palabras).`,
@@ -145,7 +145,7 @@ export const WORKFLOW_PHASES: WorkflowPhase[] = [
       "Reúne lo que después se te pedirá como evidencia. Usa el registro de participantes o conserva una lista alternativa.",
     tasks: [
       {
-        text: "Comparte este QR con los participantes; cada persona registra su asistencia.",
+        text: "Abre la ficha del evento y comparte el QR con los participantes. Si no está vinculado al evento, conserva una lista para el reporte.",
       },
       { text: "Toma fotografías del evento." },
       {
@@ -178,15 +178,6 @@ export const WORKFLOW_PHASES: WorkflowPhase[] = [
 /* -------------------------------------------------------------------------- */
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getTime() + days * DAY_MS)
-}
-
-/** Compara por día natural, no por instante — "faltan 0 días" significa hoy. */
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
-}
 
 export function daysUntil(target: Date, from: Date = new Date()): number {
   return Math.round(
@@ -229,7 +220,7 @@ export function hasEventEnded(
   if (!event.endDate) return false
   const end = new Date(event.endDate)
   if (Number.isNaN(end.getTime())) return false
-  return end.getTime() < now.getTime()
+  return end.getTime() <= now.getTime()
 }
 
 export function formatLongDate(date: Date): string {
@@ -271,18 +262,12 @@ export function formatDateRange(startISO: string, endISO: string): string {
   if (Number.isNaN(start.getTime())) return "Fecha por definir"
   if (Number.isNaN(end.getTime())) return formatShortDate(start)
 
-  const sameDay =
-    start.getFullYear() === end.getFullYear() &&
-    start.getMonth() === end.getMonth() &&
-    start.getDate() === end.getDate()
+  const startLocal = tijuanaDate(start)
+  const endLocal = tijuanaDate(end)
 
-  if (sameDay) return formatShortDate(start)
+  if (startLocal === endLocal) return formatShortDate(start)
 
-  const sameMonth =
-    start.getFullYear() === end.getFullYear() &&
-    start.getMonth() === end.getMonth()
-
-  if (sameMonth) {
+  if (startLocal.slice(0, 7) === endLocal.slice(0, 7)) {
     const day = new Intl.DateTimeFormat("es-MX", {
       timeZone: "America/Tijuana",
       day: "2-digit",
@@ -325,7 +310,7 @@ export function nextStepFor(
       phaseId: "revision",
       title: "En revisión por la coordinación",
       detail:
-        "Recibirás el resultado por correo. Mientras tanto, la solicitud no se puede editar.",
+        "La solicitud quedó registrada. La coordinación enviará el resultado por correo en 3 a 5 días hábiles.",
       actions: [],
     }
   if (event.status === "rechazado")
@@ -375,15 +360,15 @@ export function nextStepFor(
   if (!hasEventEnded(event, now))
     return {
       tone: "action",
-      phaseId: "preparacion",
-      title: "Prepara el evento y comparte el registro",
+      phaseId: new Date(event.startDate) <= now ? "durante" : "preparacion",
+      title: "Prepara la asistencia del evento",
       detail:
-        "Cada participante debe registrar su propia asistencia. Comparte el QR del evento y conserva fotografías.",
+        "Comparte el registro con los participantes y conserva fotografías. Si el formulario no está vinculado, prepara una lista alternativa.",
       actions: [
         {
           kind: "internal",
           href: `/events/${event.id}#asistencia`,
-          label: "Ver QR para participantes",
+          label: "Ver opciones de asistencia",
         },
       ],
     }
@@ -409,13 +394,15 @@ export function nextStepFor(
     }
   const deadline = evidenceDeadline(event),
     remaining = deadline ? daysUntil(deadline, now) : null
+  const hasDraft = progress.report?.status === "draft"
+  const reportAction = hasDraft ? "Continuar borrador" : EVIDENCE_ACTION_LABEL
   return {
     tone: remaining !== null && remaining <= 7 ? "urgent" : "action",
     phaseId: "evidencias",
     title:
       remaining !== null && remaining < 0
         ? "Reporte fuera de plazo"
-        : "Completa tu reporte final",
+        : hasDraft ? "Tienes un borrador del reporte" : "Completa tu reporte final",
     detail:
       "Registra asistentes, organizadores, enlaces de evidencias y reseña. La lista es opcional cuando hay asistencia electrónica verificada.",
     deadline: deadline
@@ -425,7 +412,7 @@ export function nextStepFor(
       {
         kind: "internal",
         href: `/events/${event.id}/report`,
-        label: "Completar reporte final",
+        label: reportAction,
       },
     ],
   }

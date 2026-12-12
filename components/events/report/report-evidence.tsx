@@ -17,8 +17,10 @@ export function ReportEvidence({
     narrative = form.watch("narrative"),
     waived = canWaiveAttendanceList(attendance)
   return (
-    <section className="card-uabc space-y-5 p-5">
-      <h2 className="font-display text-xl">3. Evidencias y reseña</h2>
+    <section className="card-uabc space-y-5 p-4 sm:p-5" aria-labelledby="evidencias">
+      <h2 id="evidencias" tabIndex={-1} className="scroll-mt-28 font-display text-xl">
+        Evidencias y reseña
+      </h2>
       <div className="rounded-md bg-surface-2 p-3 text-sm">
         {waived
           ? `Recibimos ${attendance.responseCount} respuestas de participantes. No necesitas presentar otra lista.`
@@ -58,6 +60,7 @@ export function ReportEvidence({
             <Button
               type="button"
               variant="outline"
+              aria-label={`Quitar enlace de fotografía ${i + 1}`}
               onClick={() =>
                 form.setValue(
                   "photoUrls",

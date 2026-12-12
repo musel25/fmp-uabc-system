@@ -1,6 +1,8 @@
 "use client"
+import { CheckCircle2, Download, Printer } from "lucide-react"
+import { ReportContents } from "./report-contents"
 import { Button } from "@/components/ui/button"
-import { formatDateTime } from "@/lib/workflow"
+import { evidenceDeadline, formatDateTime } from "@/lib/workflow"
 import { createCsv, downloadCsv } from "@/lib/csv"
 import { reportCsvRows } from "@/lib/report-analytics"
 import type { Event, EventReport } from "@/lib/types"
@@ -13,88 +15,35 @@ export function ReportReceipt({
   event: Event
   onEdit?: () => void
 }) {
+  const deadline = evidenceDeadline(event)
+  const isLate = Boolean(
+    deadline && report.firstSubmittedAt && new Date(report.firstSubmittedAt) > deadline,
+  )
   return (
-    <section className="card-uabc space-y-5 p-6">
-      <div>
-        <p className="text-sm text-primary">Reporte recibido</p>
-        <h2 className="font-display text-2xl">{report.eventName}</h2>
-        <p className="mt-2 text-sm">
-          Entrega: {formatDateTime(report.firstSubmittedAt!)}
-          {report.version > 1 && (
-            <> · Última actualización: {formatDateTime(report.submittedAt!)}</>
+    <section className="card-uabc p-4 sm:p-6" aria-labelledby="report-receipt-title">
+      <header className="flex items-start gap-3 border-b pb-5">
+        <CheckCircle2 className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
+        <div className="min-w-0">
+          <h2 id="report-receipt-title" tabIndex={-1} className="scroll-mt-28 font-display text-2xl">
+            Reporte recibido
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Entrega del {formatDateTime(report.firstSubmittedAt!)}
+          </p>
+          {report.version > 1 && report.submittedAt !== report.firstSubmittedAt && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Actualizado el {formatDateTime(report.submittedAt!)}
+            </p>
           )}
-        </p>
-      </div>
-      <dl className="grid gap-4 sm:grid-cols-3">
-        {[
-          ["Docentes", report.teacherCount],
-          ["Alumnos", report.studentCount],
-          ["Comunidad", report.communityCount],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="font-display text-2xl">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p>
-        Total:{" "}
-        <strong>
-          {(report.teacherCount ?? 0) +
-            (report.studentCount ?? 0) +
-            (report.communityCount ?? 0)}
-        </strong>{" "}
-        asistentes reportados
+          {isLate && <p className="chip-pending mt-2">Entregado fuera de plazo</p>}
+        </div>
+      </header>
+      <ReportContents values={report} electronicResponses={report.verifiedResponseCount} />
+      <p className="border-t pt-4 text-sm text-muted-foreground">
+        La emisión de constancias se realiza por separado.
       </p>
-      <p className="whitespace-pre-wrap text-sm leading-7">
-        {report.narrative}
-      </p>
-      <div className="text-sm">
-        <p>
-          Docentes organizadores:{" "}
-          {report.teachers.map((p) => `${p.degree} ${p.name}`).join("; ") ||
-            "No participaron"}
-        </p>
-        <p>
-          Estudiantes organizadores:{" "}
-          {report.students.map((p) => `${p.name} (${p.level})`).join("; ") ||
-            "No participaron"}
-        </p>
-        <p>Correo: {report.email}</p>
-      </div>
-      {report.attendanceBasis === "google" ? (
-        <p className="text-sm">
-          Lista exenta: {report.verifiedResponseCount} respuestas verificadas al
-          enviar.
-        </p>
-      ) : (
-        <a
-          className="text-primary underline"
-          href={report.attendanceListUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Abrir lista de asistencia para descargar
-        </a>
-      )}
-      <div className="flex flex-wrap gap-3">
-        {report.photoUrls.map((url, i) => (
-          <a
-            className="text-primary underline"
-            href={url}
-            key={url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Fotografías {i + 1}
-          </a>
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        La recepción del reporte no significa que las constancias estén
-        emitidas.
-      </p>
-      <div className="no-print flex gap-3">
+      <div className="no-print mt-5 flex flex-wrap items-center gap-2">
+        {onEdit && <Button onClick={onEdit}>Corregir reporte</Button>}
         <Button
           variant="outline"
           onClick={() =>
@@ -108,12 +57,13 @@ export function ReportReceipt({
             )
           }
         >
-          Descargar reporte CSV
+          <Download aria-hidden="true" />
+          Descargar CSV
         </Button>
         <Button variant="outline" onClick={() => window.print()}>
-          Imprimir / guardar PDF
+          <Printer aria-hidden="true" />
+          Imprimir o guardar PDF
         </Button>
-        {onEdit && <Button onClick={onEdit}>Corregir reporte</Button>}
       </div>
     </section>
   )

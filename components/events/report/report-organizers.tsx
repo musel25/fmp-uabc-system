@@ -12,9 +12,9 @@ export function ReportOrganizers({
   const teachers = useFieldArray({ control: form.control, name: "teachers" }),
     students = useFieldArray({ control: form.control, name: "students" })
   return (
-    <section className="card-uabc space-y-6 p-5">
-      <h2 className="font-display text-xl">
-        2. Organizadores para las constancias
+    <section className="card-uabc space-y-6 p-4 sm:p-5" aria-labelledby="organizadores">
+      <h2 id="organizadores" tabIndex={-1} className="scroll-mt-28 font-display text-xl">
+        Organizadores para las constancias
       </h2>
       <p className="text-sm text-muted-foreground">
         Escribe los nombres y grados tal como deben aparecer en la constancia.
@@ -29,7 +29,7 @@ export function ReportOrganizers({
                 ? "Docentes organizadores"
                 : "Estudiantes organizadores"}
             </legend>
-            <div className="flex gap-6">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {(["listed", "none"] as const).map((value) => (
                 <label key={value} className="flex items-center gap-2 text-sm">
                   <input
@@ -74,6 +74,10 @@ export function ReportOrganizers({
                               : `students.${i}.name`,
                           )}
                         />
+                        <ReportFieldError
+                          form={form}
+                          name={isTeacher ? `teachers.${i}.name` : `students.${i}.name`}
+                        />
                       </label>
                       {isTeacher ? (
                         <label className="text-sm">
@@ -82,40 +86,27 @@ export function ReportOrganizers({
                             {...form.register(`teachers.${i}.degree`)}
                             placeholder="Ej. Dra., Mtro., Lic."
                           />
+                          <ReportFieldError form={form} name={`teachers.${i}.degree`} />
                         </label>
                       ) : (
                         <label className="text-sm">
                           Nivel
                           <select
-                            className="mt-1 w-full rounded-md border bg-background p-2"
+                            className="w-full rounded-md border bg-background p-2"
                             {...form.register(`students.${i}.level`)}
                           >
                             <option value="licenciatura">Licenciatura</option>
                             <option value="maestria">Maestría</option>
                             <option value="otro_posgrado">Otro posgrado</option>
                           </select>
+                          <ReportFieldError form={form} name={`students.${i}.level`} />
                         </label>
                       )}
-                      <ReportFieldError
-                        form={form}
-                        name={
-                          isTeacher
-                            ? `teachers.${i}.name`
-                            : `students.${i}.name`
-                        }
-                      />
-                      <ReportFieldError
-                        form={form}
-                        name={
-                          isTeacher
-                            ? `teachers.${i}.degree`
-                            : `students.${i}.level`
-                        }
-                      />
                       <Button
                         type="button"
                         variant="outline"
-                        className="self-end"
+                        className="sm:mt-5 sm:self-start"
+                        aria-label={`Eliminar ${isTeacher ? "docente" : "estudiante"} ${i + 1}`}
                         onClick={() =>
                           isTeacher ? teachers.remove(i) : students.remove(i)
                         }

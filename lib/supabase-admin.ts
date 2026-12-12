@@ -24,53 +24,35 @@ const EVENT_WITH_PROFILE = `
 
 /** Review queue: pending events, oldest first. */
 export async function getEventsForReview(): Promise<Event[]> {
-  const { data, error } = await supabase
-    .from("events")
-    .select(EVENT_WITH_PROFILE)
-    .eq("status", "en_revision")
-    .order("created_at", { ascending: true })
-
-  if (error) throw error
-  return data.map(dbRowToEvent)
+  return getAllEventsComplete({ status: "en_revision" }, true)
 }
 
-/** Paginated event listing with optional status/program/text filters. */
-export async function getAllEvents(
-  page = 1,
-  limit = 20,
-  filters?: {
-    status?: string
-    program?: string
-    search?: string
-  },
-): Promise<{ events: Event[]; total: number; hasMore: boolean }> {
-  let query = supabase.from("events").select(EVENT_WITH_PROFILE, { count: "exact" })
+/** Loads matching events using the primary key as a stable cursor. */
+export async function getAllEventsComplete(
+  filters?: { status?: string },
+  oldestFirst = false,
+): Promise<Event[]> {
+  const events: Event[] = []
+  let cursor: string | undefined
 
-  if (filters?.status && filters.status !== "all") {
-    query = query.eq("status", filters.status)
-  }
-  if (filters?.program && filters.program !== "all") {
-    query = query.eq("program", filters.program)
-  }
-  if (filters?.search?.trim()) {
-    query = query.or(
-      `name.ilike.%${filters.search}%,responsible.ilike.%${filters.search}%,email.ilike.%${filters.search}%`,
-    )
+  while (true) {
+    let query = supabase.from("events").select(EVENT_WITH_PROFILE).order("id").limit(200)
+    if (filters?.status && filters.status !== "all") {
+      query = query.eq("status", filters.status)
+    }
+    if (cursor) query = query.gt("id", cursor)
+
+    const { data, error } = await query
+    if (error) throw error
+    if (!data.length) break
+    events.push(...data.map(dbRowToEvent))
+    cursor = data.at(-1)!.id
   }
 
-  const from = (page - 1) * limit
-  const { data, error, count } = await query
-    .range(from, from + limit - 1)
-    .order("created_at", { ascending: false })
-
-  if (error) throw error
-
-  const total = count ?? 0
-  return {
-    events: data.map(dbRowToEvent),
-    total,
-    hasMore: total > page * limit,
-  }
+  return events.sort((a, b) => {
+    const order = Date.parse(a.createdAt) - Date.parse(b.createdAt)
+    return (oldestFirst ? order : -order) || a.id.localeCompare(b.id)
+  })
 }
 
 /**
@@ -139,9 +121,11 @@ async function resolveReview(
     .from("events")
     .update(fields)
     .eq("id", eventId)
+    .eq("status", "en_revision")
     .select(EVENT_WITH_PROFILE)
-    .single()
+    .maybeSingle()
 
   if (error) throw error
+  if (!data) throw new Error("Esta solicitud ya no está en revisión. Actualiza la lista.")
   return dbRowToEvent(data)
 }

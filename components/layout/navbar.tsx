@@ -91,13 +91,16 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
     .toUpperCase()
 
   return (
-    <nav className="no-print sticky top-0 z-40 bg-primary text-primary-foreground shadow-sm">
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+    <nav aria-label="Navegación principal" className="no-print sticky top-0 z-40 bg-[var(--uabc-green-deep)] text-white print:hidden">
+      <div className="mx-auto flex min-h-14 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           href={isAdminArea ? "/admin/review" : "/dashboard"}
-          className="shrink-0 rounded-sm py-3"
+          className="inline-flex shrink-0 items-center gap-3 rounded-sm py-3"
         >
           <Logo />
+          <span className="hidden border-l border-white/25 pl-3 text-xs font-medium text-white/85 lg:inline">
+            Registro y constancias
+          </span>
         </Link>
 
         <div className="hidden h-12 items-center gap-1 md:flex">
@@ -111,49 +114,43 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  "inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium transition-colors",
                   active
                     ? "bg-white/12 text-white"
                     : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
                 {link.label}
-                {active && (
-                  <span
-                    className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-[var(--uabc-ocre)]"
-                    aria-hidden="true"
-                  />
-                )}
               </Link>
             )
           })}
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
-          {!isAdminArea && (
-            <ProcessGuideDialog
-              open={guideOpen}
-              onOpenChange={setGuideOpen}
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-white/90 hover:bg-white/10 hover:text-white"
-                >
-                  <HelpCircle className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Guía del proceso</span>
-                  <span className="sr-only sm:hidden">Guía del proceso</span>
-                </Button>
-              }
-            />
-          )}
+          <ProcessGuideDialog
+            open={guideOpen}
+            onOpenChange={setGuideOpen}
+            trigger={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-h-11 text-white/90 hover:bg-white/10 hover:text-white"
+              >
+                <HelpCircle className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Guía del proceso</span>
+                <span className="sr-only sm:hidden">Guía del proceso</span>
+              </Button>
+            }
+          />
 
           {showAdminToggle && user.role === "admin" && (
             <Button
               variant="ghost"
               size="sm"
               onClick={toggleAdminMode}
-              className="text-white/90 hover:bg-white/10 hover:text-white"
+              className="min-h-11 text-white/90 hover:bg-white/10 hover:text-white"
+              aria-label={isAdminArea ? "Cambiar a vista de usuario" : "Cambiar a vista de administración"}
+              title={isAdminArea ? "Cambiar a vista de usuario" : "Cambiar a vista de administración"}
             >
               <Shield className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
               <span className="hidden sm:inline">
@@ -166,11 +163,11 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="relative h-9 w-9 rounded-full p-0 hover:bg-white/10"
+                className="relative h-11 w-11 rounded-full p-0 hover:bg-white/10"
                 aria-label="Menú de la cuenta"
               >
                 <Avatar className="h-8 w-8">
-                  <AvatarFallback className="bg-white text-xs font-semibold text-primary">
+                  <AvatarFallback className="bg-white text-xs font-semibold text-[var(--uabc-green-deep)]">
                     {initials}
                   </AvatarFallback>
                 </Avatar>
@@ -202,7 +199,7 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
       </div>
 
       {/* Enlaces de navegación en pantallas angostas. */}
-      <div className="flex gap-1 overflow-x-auto border-t border-white/15 px-4 pb-2 pt-1.5 md:hidden">
+      <div className="flex gap-1 overflow-x-auto border-t border-white/15 px-4 py-1 md:hidden">
         {links.map((link) => {
           const active =
             pathname === link.href ||
@@ -213,7 +210,7 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
               href={link.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                "inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors",
                 active ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10",
               )}
             >
@@ -222,6 +219,7 @@ export function Navbar({ showAdminToggle = false }: NavbarProps) {
           )
         })}
       </div>
+      <div className="rule-uabc h-[2px]" aria-hidden="true" />
     </nav>
   )
 }

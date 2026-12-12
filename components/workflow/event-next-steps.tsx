@@ -71,27 +71,49 @@ export function EventNextSteps({
   const next = step ?? nextStepFor(event)
   const tone = TONE[next.tone]
   const Icon = tone.icon
+  const pending = event.status === "en_revision"
+  const correction = event.status === "rechazado"
+  const title = pending ? "Solicitud registrada" : next.title
+  const detailHref = `/events/${event.id}`
+  const jumpToTracking = event.status === "aprobado" && next.actions[0]?.href === detailHref
+  const actions = next.actions.map((action) =>
+    jumpToTracking && action.href === detailHref
+      ? { ...action, href: "#seguimiento", label: "Ver seguimiento" }
+      : action,
+  )
 
   return (
-    <section className={cn("rounded-lg border p-4", tone.box, className)}>
+    <section className={cn("rounded-xl border p-4 sm:p-5", tone.box, className)}>
       <div className="flex gap-3">
         <Icon
           className={cn("mt-0.5 h-5 w-5 shrink-0", tone.iconClass)}
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1">
-          <p className="eyebrow text-current opacity-70">Qué sigue</p>
           <h2
             className={cn(
-              "mt-1 font-display text-base font-semibold",
+              "break-words font-display text-lg font-semibold",
               tone.title,
             )}
           >
-            {next.title}
+            {title}
           </h2>
-          <p className="mt-1.5 text-sm text-pretty text-foreground/90">
-            {next.detail}
+          <p className="mt-1.5 max-w-[70ch] whitespace-pre-wrap text-sm leading-6 text-foreground/90 [overflow-wrap:anywhere]">
+            {pending
+              ? next.detail.replace(/^La solicitud quedó registrada\. /, "")
+              : jumpToTracking
+                ? "Consulta la asistencia y vuelve a intentar cargar el estado del reporte."
+                : next.detail}
           </p>
+
+          {correction && event.adminComments && event.adminComments !== event.rejectionReason && (
+            <div className="mt-3 max-w-[70ch]">
+              <h3 className="text-sm font-semibold">Comentarios de la coordinación</h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
+                {event.adminComments}
+              </p>
+            </div>
+          )}
 
           {next.deadline && (
             <p
@@ -105,9 +127,9 @@ export function EventNextSteps({
             </p>
           )}
 
-          {next.actions.length > 0 && (
+          {actions.length > 0 && (
             <div className="no-print mt-4 flex flex-wrap gap-2">
-              {next.actions.map((action, i) => (
+              {actions.map((action, i) => (
                 <Button
                   key={action.href}
                   size="sm"
