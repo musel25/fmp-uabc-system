@@ -5,10 +5,10 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, MailCheck } from "lucide-react"
 import { Footer } from "@/components/layout/footer"
-import { Header } from "@/components/layout/header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Logo } from "@/components/ui/logo"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAuthUser, signIn, signUp } from "@/lib/supabase-auth"
 
@@ -125,15 +125,12 @@ function AuthForm({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
-          {isSignUp ? "Crea tu cuenta" : "Inicia sesión"}
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {isSignUp ? "Te enviaremos un enlace para confirmar tu correo." : "Usa el correo con el que creaste tu cuenta."}
+    <div className="space-y-4">
+      {isSignUp && (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Te enviaremos un enlace para confirmar tu correo.
         </p>
-      </div>
+      )}
       {error && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {error}
@@ -243,37 +240,40 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <Header />
-      <main className="flex flex-1 items-center px-4 py-6 sm:px-6 sm:py-10 lg:py-14">
-        <div className="mx-auto grid w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:max-w-5xl lg:grid-cols-[5fr_6fr]">
-          <div className="flex flex-col justify-center border-b-4 border-[var(--uabc-ocre)] bg-[var(--uabc-green-deep)] px-5 py-6 text-white sm:px-8 lg:border-r-4 lg:border-b-0 lg:px-12 lg:py-12">
-            <h1 className="max-w-sm text-balance font-display text-3xl leading-tight font-semibold sm:text-4xl lg:text-5xl">
-              Registro de eventos y constancias
-            </h1>
-          </div>
-
-          <div className="px-5 py-6 sm:p-8 lg:px-12 lg:py-10">
-            <Tabs value={view} onValueChange={setView} activationMode="manual" className="space-y-6">
-              <TabsList aria-label="Acceso al sistema" className="grid h-auto w-full grid-cols-2">
-                <TabsTrigger ref={signInTab} value="sign-in" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
-                  Iniciar sesión
-                </TabsTrigger>
-                <TabsTrigger value="register" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
-                  Crear cuenta
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="sign-in" className="space-y-5">
-                <Suspense fallback={null}>
-                  <ConfirmationLinkError />
-                </Suspense>
-                <AuthForm {...formProps} isSignUp={false} />
-              </TabsContent>
-              <TabsContent value="register">
-                <AuthForm {...formProps} isSignUp />
-              </TabsContent>
-            </Tabs>
-          </div>
+      <header className="bg-[var(--uabc-green-deep)] text-white">
+        <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 sm:px-6">
+          <Logo />
+          <span aria-hidden="true" className="text-xs leading-5 text-white/90 sm:text-sm">
+            Facultad de Medicina y Psicología
+          </span>
         </div>
+        <div className="rule-uabc h-0.5" aria-hidden="true" />
+      </header>
+      <main className="flex flex-1 items-start px-4 py-8 sm:px-6 sm:py-14">
+        <section aria-labelledby="login-title" className="mx-auto w-full max-w-md rounded-xl border border-border bg-card p-5 sm:p-8">
+          <h1 id="login-title" className="mb-6 text-2xl leading-tight font-semibold text-ink sm:text-3xl">
+            Registro de eventos y constancias
+          </h1>
+          <Tabs value={view} onValueChange={setView} activationMode="manual" className="space-y-5">
+            <TabsList aria-label="Acceso al sistema" className="grid h-auto w-full grid-cols-2">
+              <TabsTrigger ref={signInTab} value="sign-in" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
+                Iniciar sesión
+              </TabsTrigger>
+              <TabsTrigger value="register" disabled={isLoading} className="min-h-11 data-[state=active]:text-primary">
+                Crear cuenta
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="sign-in" className="space-y-5">
+              <Suspense fallback={null}>
+                <ConfirmationLinkError />
+              </Suspense>
+              <AuthForm {...formProps} isSignUp={false} />
+            </TabsContent>
+            <TabsContent value="register">
+              <AuthForm {...formProps} isSignUp />
+            </TabsContent>
+          </Tabs>
+        </section>
       </main>
       <Footer />
     </div>
