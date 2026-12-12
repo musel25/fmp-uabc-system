@@ -207,11 +207,9 @@ export function EventWizard({ onSubmit, initialData, returnHref = "/dashboard" }
   }
 
   const focusField = (selector: string | null) => {
-    window.requestAnimationFrame(() => {
-      const field = selector ? document.querySelector<HTMLElement>(selector) : null
-      const target = field ?? stepHeadingRef.current
-      target?.focus()
-    })
+    const field = selector ? document.querySelector<HTMLElement>(selector) : null
+    const target = field ?? stepHeadingRef.current
+    target?.focus()
   }
 
   const goToStep = (index: number, selector: string | null = null) => {
@@ -228,7 +226,7 @@ export function EventWizard({ onSubmit, initialData, returnHref = "/dashboard" }
     if (isSubmitting) return
 
     if (!isReview) {
-      if (await form.trigger(step.fields)) {
+      if (await form.trigger(step.fields, { shouldFocus: true })) {
         goToStep(editingReview ? STEPS.length - 1 : currentStep + 1)
         setEditingReview(false)
       } else {
